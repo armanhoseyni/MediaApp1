@@ -7,11 +7,6 @@
   </PropertyGroup>
 
   <ItemGroup>
-    <Folder Include="DTOs\Auth\" />
-    <Folder Include="DTOs\Media\" />
-  </ItemGroup>
-
-  <ItemGroup>
     <ProjectReference Include="..\MediaApp\MediaApp.Domain.csproj" />
   </ItemGroup>
 
