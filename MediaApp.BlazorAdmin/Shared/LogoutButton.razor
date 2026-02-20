@@ -1,0 +1,14 @@
+﻿@inject IAuthService AuthService
+@inject NavigationManager Nav
+
+<button class="btn-header-logout" @onclick="Logout">
+    🚪 Logout
+</button>
+
+@code {
+    private async Task Logout()
+    {
+        await AuthService.LogoutAsync();
+        Nav.NavigateTo("/login", forceLoad: true);
+    }
+}

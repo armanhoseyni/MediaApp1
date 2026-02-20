@@ -1,53 +1,75 @@
 ﻿using MediaApp.Application.Common.Interfaces;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.Configuration;
-using System;
-using System.Collections.Generic;
-using System.Linq;
-using System.Text;
-using System.Threading.Tasks;
 
-namespace MediaApp.Infrastructure.Services
+namespace MediaApp.Infrastructure.Services;
+
+public class FileStorageService : IFileStorageService
 {
-    public class FileStorageService : IFileStorageService
-   {
-        private readonly string _uploadPath;
-       
-        public FileStorageService(IConfiguration configuration)
-        {
-            // reads from appsettings.json → "FileStorage:UploadPath"
-            // falls back to wwwroot/uploads if not configured
-            _uploadPath = configuration["FileStorage:UploadPath"]
-                ?? Path.Combine(Directory.GetCurrentDirectory(), "wwwroot", "uploads");
+    private readonly string _uploadPath;
 
-            // create folder if it doesn't exist
-            if (!Directory.Exists(_uploadPath))
-                Directory.CreateDirectory(_uploadPath);
-        }
+    // ✅ allowed signatures (magic bytes) for each file type
+    private static readonly Dictionary<string, byte[]> FileSignatures = new()
+    {
+        { ".jpg",  [0xFF, 0xD8, 0xFF] },
+        { ".jpeg", [0xFF, 0xD8, 0xFF] },
+        { ".png",  [0x89, 0x50, 0x4E, 0x47] },
+        { ".gif",  [0x47, 0x49, 0x46, 0x38] },
+        { ".mp4",  [0x00, 0x00, 0x00, 0x18] },
+    };
 
-        public async Task<string> SaveAsync(
-            IFormFile file,
-            CancellationToken cancellationToken)
-        {
-            // generate unique filename to avoid collisions
-            var extension = Path.GetExtension(file.FileName);
-            var uniqueFileName = $"{Guid.NewGuid()}{extension}";
-            var fullPath = Path.Combine(_uploadPath, uniqueFileName);
+    public FileStorageService(IConfiguration configuration)
+    {
+        _uploadPath = configuration["FileStorage:UploadPath"]
+            ?? Path.Combine(Directory.GetCurrentDirectory(), "wwwroot", "uploads");
 
-            await using var stream = new FileStream(fullPath, FileMode.Create);
-            await file.CopyToAsync(stream, cancellationToken);
+        if (!Directory.Exists(_uploadPath))
+            Directory.CreateDirectory(_uploadPath);
+    }
 
-            // return relative path to store in DB
-            return Path.Combine("uploads", uniqueFileName);
-        }
+    public async Task<string> SaveAsync(
+        IFormFile file,
+        CancellationToken cancellationToken)
+    {
+        // ✅ Step 1: validate magic bytes (real file type check)
+        await ValidateFileSignatureAsync(file);
 
-        public void Delete(string filePath)
-        {
-            var fullPath = Path.Combine(
-                Directory.GetCurrentDirectory(), "wwwroot", filePath);
+        // ✅ Step 2: generate safe unique filename — never trust original filename
+        var extension = Path.GetExtension(file.FileName).ToLower();
+        var safeFileName = $"{Guid.NewGuid()}{extension}";
+        var fullPath = Path.Combine(_uploadPath, safeFileName);
 
-            if (File.Exists(fullPath))
-                File.Delete(fullPath);
-        }
+        // ✅ Step 3: save file to disk
+        await using var stream = new FileStream(
+            fullPath, FileMode.Create, FileAccess.Write);
+        await file.CopyToAsync(stream, cancellationToken);
+
+        //  Step 4: return only the relative path for DB storage
+        return Path.Combine("uploads", safeFileName).Replace("\\", "/");
+    }
+
+    public void Delete(string filePath)
+    {
+        var fullPath = Path.Combine(
+            Directory.GetCurrentDirectory(), "wwwroot", filePath);
+
+        if (File.Exists(fullPath))
+            File.Delete(fullPath);
+    }
+
+    // reads first bytes of file and compares to known signatures
+    private static async Task ValidateFileSignatureAsync(IFormFile file)
+    {
+        var extension = Path.GetExtension(file.FileName).ToLower();
+
+        if (!FileSignatures.TryGetValue(extension, out var signature))
+            throw new InvalidOperationException("File type not supported");
+
+        using var reader = new BinaryReader(file.OpenReadStream());
+        var headerBytes = reader.ReadBytes(signature.Length);
+
+        if (!headerBytes.SequenceEqual(signature))
+            throw new InvalidOperationException(
+                "File content does not match its extension. Upload rejected.");
     }
 }

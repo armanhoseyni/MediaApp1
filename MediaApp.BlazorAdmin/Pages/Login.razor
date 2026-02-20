@@ -1,0 +1,97 @@
+﻿@page "/"
+@page "/login"
+@inject IAuthService AuthService
+@inject NavigationManager Nav
+
+<div class="login-wrapper">
+    <div class="login-card">
+
+        <div class="login-header">
+            <h1>🎬 MediaApp</h1>
+            <p>Sign in to continue</p>
+        </div>
+
+        <EditForm Model="loginModel" OnValidSubmit="HandleLogin">
+            <DataAnnotationsValidator />
+
+            <div class="form-group">
+                <label>Email</label>
+                <InputText @bind-Value="loginModel.Email"
+                           placeholder="Enter your email"
+                           class="form-input" />
+                <ValidationMessage For="@(() => loginModel.Email)" />
+            </div>
+
+            <div class="form-group">
+                <label>Password</label>
+                <InputText @bind-Value="loginModel.Password"
+                           type="password"
+                           placeholder="••••••••"
+                           class="form-input" />
+                <ValidationMessage For="@(() => loginModel.Password)" />
+            </div>
+
+            @if (!string.IsNullOrEmpty(errorMessage))
+            {
+                    <div class="alert-error">
+                        ⚠️ @errorMessage
+                    </div>
+            }
+
+            <button type="submit"
+                    class="btn-login"
+                    disabled="@isLoading">
+                @if (isLoading)
+                {
+                        <span>Signing in...</span>
+                }
+                else
+                {
+                        <span>Sign In</span>
+                }
+            </button>
+
+        </EditForm>
+    </div>
+</div>
+
+@code {
+    private readonly LoginModel loginModel = new();
+    private string errorMessage = string.Empty;
+    private bool isLoading;
+
+    protected override async Task OnInitializedAsync()
+    {
+        if (await AuthService.IsAuthenticatedAsync())
+        {
+            // ✅ redirect based on role
+            if (await AuthService.IsAdminAsync())
+                Nav.NavigateTo("/dashboard");
+            else
+                Nav.NavigateTo("/user-dashboard");
+        }
+    }
+
+    private async Task HandleLogin()
+    {
+        isLoading = true;
+        errorMessage = string.Empty;
+
+        var success = await AuthService.LoginAsync(loginModel);
+
+        if (success)
+        {
+            // ✅ redirect based on role after login
+            if (await AuthService.IsAdminAsync())
+                Nav.NavigateTo("/dashboard");
+            else
+                Nav.NavigateTo("/user-dashboard");
+        }
+        else
+        {
+            errorMessage = "Invalid email or password.";
+        }
+
+        isLoading = false;
+    }
+}

@@ -1,39 +1,75 @@
-﻿<div class="top-row ps-3 navbar navbar-dark">
-    <div class="container-fluid">
-        <a class="navbar-brand" href="">MediaApp.BlazorAdmin</a>
-        <button title="Navigation menu" class="navbar-toggler" @onclick="ToggleNavMenu">
-            <span class="navbar-toggler-icon"></span>
-        </button>
-    </div>
-</div>
+﻿@using Blazored.LocalStorage
+@inject IAuthService AuthService
+@inject NavigationManager Nav
+@inject ILocalStorageService LocalStorage
 
-<div class="@NavMenuCssClass nav-scrollable" @onclick="ToggleNavMenu">
-    <nav class="flex-column">
-        <div class="nav-item px-3">
-            <NavLink class="nav-link" href="" Match="NavLinkMatch.All">
-                <span class="bi bi-house-door-fill-nav-menu" aria-hidden="true"></span> Home
+<nav class="sidebar">
+    <div class="sidebar-header">
+        <h2>🎬 MediaApp</h2>
+        <p class="admin-label">@(isAdmin ? "Admin Panel" : "User Panel")</p>
+    </div>
+
+    <ul class="nav-links">
+
+        @* ===== ADMIN LINKS ===== *@
+        @if (isAdmin)
+        {
+            <li>
+                <NavLink href="/dashboard" Match="NavLinkMatch.All">
+                    📊 Dashboard
+                </NavLink>
+            </li>
+            <li>
+                <NavLink href="/media-review">
+                    🖼️ Media Review
+                </NavLink>
+            </li>
+        }
+
+        @* ===== USER LINKS ===== *@
+        @if (!isAdmin)
+        {
+            <li>
+                <NavLink href="/user-dashboard" Match="NavLinkMatch.All">
+                    🏠 Home
+                </NavLink>
+            </li>
+        }
+
+        @* ===== SHARED LINKS ===== *@
+        <li>
+            <NavLink href="/my-posts">
+                📁 My Posts
             </NavLink>
-        </div>
-        <div class="nav-item px-3">
-            <NavLink class="nav-link" href="counter">
-                <span class="bi bi-plus-square-fill-nav-menu" aria-hidden="true"></span> Counter
+        </li>
+        <li>
+            <NavLink href="/all-posts">
+                🌐 All Posts
             </NavLink>
-        </div>
-        <div class="nav-item px-3">
-            <NavLink class="nav-link" href="weather">
-                <span class="bi bi-list-nested-nav-menu" aria-hidden="true"></span> Weather
-            </NavLink>
-        </div>
-    </nav>
-</div>
+        </li>
+
+    </ul>
+
+    <div class="sidebar-footer">
+        <span class="admin-name">👤 @AdminName</span>
+        <button @onclick="Logout" class="btn-logout">🚪 Logout</button>
+    </div>
+</nav>
 
 @code {
-    private bool collapseNavMenu = true;
+    private string AdminName { get; set; } = string.Empty;
+    private bool isAdmin;
 
-    private string? NavMenuCssClass => collapseNavMenu ? "collapse" : null;
-
-    private void ToggleNavMenu()
+    protected override async Task OnInitializedAsync()
     {
-        collapseNavMenu = !collapseNavMenu;
+        AdminName = await LocalStorage
+            .GetItemAsync<string>("adminName") ?? "User";
+        isAdmin = await AuthService.IsAdminAsync();
+    }
+
+    private async Task Logout()
+    {
+        await AuthService.LogoutAsync();
+        Nav.NavigateTo("/login", forceLoad: true);
     }
 }

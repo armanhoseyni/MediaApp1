@@ -1,7 +1,9 @@
 ﻿using MediaApp.Application.Features.Media.Commands.ApproveMedia;
 using MediaApp.Application.Features.Media.Commands.RejectMedia;
+using MediaApp.Application.Features.Media.Commands.UpdateMedia;
 using MediaApp.Application.Features.Media.Commands.UploadMedia;
 using MediaApp.Application.Features.Media.Queries.GetAllMediasForAdmin;
+using MediaApp.Application.Features.Media.Queries.GetApprovedMedias;
 using MediaApp.Application.Features.Media.Queries.GetMyMedias;
 using MediaApp.Domain.Enums;
 using MediatR;
@@ -13,7 +15,7 @@ namespace MediaApp.API.Controllers;
 
 [ApiController]
 [Route("api/[controller]")]
-[Authorize]   // all endpoints require authentication unless overridden
+[Authorize]
 public class MediaController : ControllerBase
 {
     private readonly IMediator _mediator;
@@ -21,7 +23,6 @@ public class MediaController : ControllerBase
     public MediaController(IMediator mediator)
         => _mediator = mediator;
 
-    // helper to get current user's ID from JWT claims
     private string CurrentUserId =>
         User.FindFirstValue(ClaimTypes.NameIdentifier)!;
 
@@ -30,14 +31,13 @@ public class MediaController : ControllerBase
     // ==========================================
 
     /// <summary>
-    /// Upload a new media file (image or video)
+    /// Upload a new media file
     /// </summary>
     [HttpPost("upload")]
     [Authorize(Roles = "User")]
     [Consumes("multipart/form-data")]
     [ProducesResponseType(StatusCodes.Status201Created)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
-    [ProducesResponseType(StatusCodes.Status401Unauthorized)]
     public async Task<IActionResult> Upload(
         [FromForm] UploadMediaRequest request,
         CancellationToken cancellationToken)
@@ -57,6 +57,35 @@ public class MediaController : ControllerBase
     }
 
     /// <summary>
+    /// Update a pending or rejected media post
+    /// Only allowed if status is Pending or Rejected
+    /// If Rejected → status resets to Pending after update
+    /// </summary>
+    [HttpPut("{id:guid}/update")]
+    [Authorize(Roles = "User")]
+    [Consumes("multipart/form-data")]
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
+    [ProducesResponseType(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(StatusCodes.Status403Forbidden)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    public async Task<IActionResult> Update(
+        Guid id,
+        [FromForm] UpdateMediaRequest request,
+        CancellationToken cancellationToken)
+    {
+        var command = new UpdateMediaCommand(
+            id,
+            request.Title,
+            request.Description,
+            request.File,       // optional
+            CurrentUserId);
+
+        await _mediator.Send(command, cancellationToken);
+
+        return NoContent();
+    }
+
+    /// <summary>
     /// Get all media uploaded by the current user
     /// </summary>
     [HttpGet("my")]
@@ -66,7 +95,19 @@ public class MediaController : ControllerBase
     {
         var result = await _mediator.Send(
             new GetMyMediasQuery(CurrentUserId), cancellationToken);
+        return Ok(result);
+    }
 
+    /// <summary>
+    /// Get all approved media — visible to all users
+    /// </summary>
+    [HttpGet("feed")]
+    [Authorize(Roles = "User")]
+    [ProducesResponseType(StatusCodes.Status200OK)]
+    public async Task<IActionResult> GetFeed(CancellationToken cancellationToken)
+    {
+        var result = await _mediator.Send(
+            new GetApprovedMediasQuery(), cancellationToken);
         return Ok(result);
     }
 
@@ -86,7 +127,6 @@ public class MediaController : ControllerBase
     {
         var result = await _mediator.Send(
             new GetAllMediasQuery(status), cancellationToken);
-
         return Ok(result);
     }
 
@@ -112,7 +152,6 @@ public class MediaController : ControllerBase
     [Authorize(Roles = "Admin")]
     [ProducesResponseType(StatusCodes.Status204NoContent)]
     [ProducesResponseType(StatusCodes.Status404NotFound)]
-    [ProducesResponseType(StatusCodes.Status400BadRequest)]
     public async Task<IActionResult> Reject(
         Guid id,
         [FromBody] RejectMediaRequest request,
@@ -120,13 +159,12 @@ public class MediaController : ControllerBase
     {
         await _mediator.Send(
             new RejectMediaCommand(id, request.Reason), cancellationToken);
-
         return NoContent();
     }
 }
 
 // ==========================================
-// REQUEST MODELS (used only in API layer)
+// REQUEST MODELS
 // ==========================================
 
 public class UploadMediaRequest
@@ -134,6 +172,13 @@ public class UploadMediaRequest
     public string Title { get; set; } = string.Empty;
     public string Description { get; set; } = string.Empty;
     public IFormFile File { get; set; } = null!;
+}
+
+public class UpdateMediaRequest
+{
+    public string Title { get; set; } = string.Empty;
+    public string Description { get; set; } = string.Empty;
+    public IFormFile? File { get; set; }   // optional
 }
 
 public class RejectMediaRequest

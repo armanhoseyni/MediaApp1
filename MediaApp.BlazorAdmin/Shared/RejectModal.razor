@@ -1,0 +1,58 @@
+﻿@if (IsVisible)
+{
+    <div class="modal-overlay">
+        <div class="modal-box">
+            <h4>Reject Media</h4>
+            <p>Please provide a reason for rejection:</p>
+
+            <textarea @bind="Reason"
+                      rows="4"
+                      placeholder="e.g. Violates community guidelines..."
+                      class="modal-textarea">
+                </textarea>
+
+            @if (!string.IsNullOrEmpty(ErrorMessage))
+            {
+                <p class="error-text">@ErrorMessage</p>
+            }
+
+            <div class="modal-actions">
+                <button class="btn-cancel" @onclick="Cancel">
+                    Cancel
+                </button>
+                <button class="btn-reject" @onclick="Confirm">
+                    Confirm Reject
+                </button>
+            </div>
+        </div>
+    </div>
+}
+
+@code {
+    [Parameter] public bool IsVisible { get; set; }
+    [Parameter] public EventCallback<string> OnConfirm { get; set; }
+    [Parameter] public EventCallback OnCancel { get; set; }
+
+    private string Reason { get; set; } = string.Empty;
+    private string ErrorMessage { get; set; } = string.Empty;
+
+    private async Task Confirm()
+    {
+        if (string.IsNullOrWhiteSpace(Reason))
+        {
+            ErrorMessage = "Reason is required.";
+            return;
+        }
+
+        await OnConfirm.InvokeAsync(Reason);
+        Reason = string.Empty;
+        ErrorMessage = string.Empty;
+    }
+
+    private async Task Cancel()
+    {
+        Reason = string.Empty;
+        ErrorMessage = string.Empty;
+        await OnCancel.InvokeAsync();
+    }
+}

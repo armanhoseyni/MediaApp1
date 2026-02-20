@@ -1,0 +1,236 @@
+﻿@page "/media-review"
+@using MediaApp.BlazorAdmin.Services.Admin
+@inject IMediaAdminService MediaService
+@inject IAuthService AuthService
+@inject NavigationManager Nav
+
+<div class="media-review">
+    <div class="page-header">
+        <h2>🖼️ Media Review</h2>
+
+        <div class="filter-group">
+            <label>Filter by status:</label>
+            <select @onchange="OnFilterChanged" class="filter-select">
+                <option value="">All</option>
+                <option value="0">Pending</option>
+                <option value="1">Approved</option>
+                <option value="2">Rejected</option>
+            </select>
+        </div>
+    </div>
+
+    @if (isLoading)
+    {
+        <div class="loading-spinner">
+            <p>⏳ Loading media...</p>
+        </div>
+    }
+    else if (!mediaItems.Any())
+    {
+        <div class="empty-state">
+            <p>✅ No media found for the selected filter.</p>
+        </div>
+    }
+    else
+    {
+        <div class="table-wrapper">
+            <table class="media-table">
+                <thead>
+                    <tr>
+                        <th>Preview</th>
+                        <th>Title</th>
+                        <th>Uploaded By</th>
+                        <th>Date</th>
+                        <th>Status</th>
+                        <th>Actions</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var item in mediaItems)
+                    {
+                        <tr>
+                            <td>
+                                @if (item.MediaType.StartsWith("image"))
+                                {
+                                    <img src="@($"https://localhost:7100/{item.FilePath}")"
+                                         alt="@item.Title"
+                                         class="media-thumb" />
+                                }
+                                else
+                                {
+                                    <span class="video-badge">🎥 Video</span>
+                                }
+                            </td>
+                            <td>
+                                <strong>@item.Title</strong>
+                                <p class="description-text">@item.Description</p>
+                            </td>
+                            <td>@item.UserFullName</td>
+                            <td>@item.CreatedAt.ToString("MMM dd, yyyy")</td>
+                            <td>
+                                <span class="badge @GetBadgeClass(item.Status)">
+                                    @item.Status
+                                </span>
+                                @if (item.Status == "Rejected" &&
+                               !string.IsNullOrEmpty(item.RejectionReason))
+                                {
+                                    <p class="rejection-reason">
+                                        💬 @item.RejectionReason
+                                    </p>
+                                }
+                            </td>
+                            <td>
+                                @if (item.Status == "Pending")
+                                {
+                                    <div class="action-buttons">
+                                        <button class="btn-approve"
+                                                @onclick="() => Approve(item.Id)"
+                                                disabled="@isActing">
+                                            ✓ Approve
+                                        </button>
+                                        <button class="btn-reject-open"
+                                                @onclick="() => OpenRejectModal(item.Id)"
+                                                disabled="@isActing">
+                                            ✗ Reject
+                                        </button>
+                                    </div>
+                                }
+                                else
+                                {
+                                    <span class="no-action">—</span>
+                                }
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    }
+
+    @if (!string.IsNullOrEmpty(successMessage))
+    {
+        <div class="toast-success">✅ @successMessage</div>
+    }
+
+    @if (!string.IsNullOrEmpty(errorMessage))
+    {
+        <div class="toast-error">❌ @errorMessage</div>
+    }
+</div>
+
+<!-- Reject Modal -->
+<RejectModal IsVisible="showRejectModal"
+             OnConfirm="HandleReject"
+             OnCancel="CloseRejectModal" />
+
+@code {
+    private List<MediaItem> mediaItems = new();
+    private bool isLoading = true;
+    private bool isActing;
+    private bool showRejectModal;
+    private Guid selectedMediaId;
+    private string successMessage = string.Empty;
+    private string errorMessage = string.Empty;
+    private string? currentFilter;
+
+    protected override async Task OnInitializedAsync()
+    {
+        if (!await AuthService.IsAuthenticatedAsync())
+        {
+            Nav.NavigateTo("/login");
+            return;
+        }
+
+        await LoadMediaAsync();
+    }
+
+    private async Task LoadMediaAsync()
+    {
+        isLoading = true;
+        mediaItems = await MediaService.GetAllAsync(currentFilter);
+        isLoading = false;
+    }
+
+    private async Task OnFilterChanged(ChangeEventArgs e)
+    {
+        currentFilter = e.Value?.ToString();
+        await LoadMediaAsync();
+    }
+
+    private async Task Approve(Guid id)
+    {
+        isActing = true;
+        ClearMessages();
+
+        var success = await MediaService.ApproveAsync(id);
+
+        if (success)
+        {
+            successMessage = "Media approved successfully!";
+            await LoadMediaAsync();
+        }
+        else
+        {
+            errorMessage = "Failed to approve media. Please try again.";
+        }
+
+        isActing = false;
+        await ClearMessagesAfterDelay();
+    }
+
+    private void OpenRejectModal(Guid id)
+    {
+        selectedMediaId = id;
+        showRejectModal = true;
+    }
+
+    private void CloseRejectModal()
+    {
+        showRejectModal = false;
+        selectedMediaId = Guid.Empty;
+    }
+
+    private async Task HandleReject(string reason)
+    {
+        showRejectModal = false;
+        isActing = true;
+        ClearMessages();
+
+        var success = await MediaService.RejectAsync(selectedMediaId, reason);
+
+        if (success)
+        {
+            successMessage = "Media rejected successfully!";
+            await LoadMediaAsync();
+        }
+        else
+        {
+            errorMessage = "Failed to reject media. Please try again.";
+        }
+
+        isActing = false;
+        selectedMediaId = Guid.Empty;
+        await ClearMessagesAfterDelay();
+    }
+
+    private string GetBadgeClass(string status) => status switch
+    {
+        "Pending" => "badge-warning",
+        "Approved" => "badge-success",
+        "Rejected" => "badge-danger",
+        _ => "badge-secondary"
+    };
+
+    private void ClearMessages()
+    {
+        successMessage = string.Empty;
+        errorMessage = string.Empty;
+    }
+
+    private async Task ClearMessagesAfterDelay()
+    {
+        await Task.Delay(3000);
+        ClearMessages();
+        StateHasChanged();
+    }
+}

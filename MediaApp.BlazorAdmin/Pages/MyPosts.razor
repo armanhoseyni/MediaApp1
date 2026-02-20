@@ -1,0 +1,418 @@
+﻿@page "/my-posts"
+@using MediaApp.BlazorAdmin.Services.User
+@inject IUserMediaService MediaService
+@inject IAuthService AuthService
+@inject NavigationManager Nav
+
+<div class="media-review">
+    <div class="page-header">
+        <h2>📁 My Posts</h2>
+        <button class="btn-approve" @onclick="OpenUploadModal">
+            ➕ New Post
+        </button>
+    </div>
+    <div class="page-top-bar">
+        <h2>📊 Dashboard</h2>
+        <LogoutButton />
+    </div>
+
+    @if (isLoading)
+    {
+        <div class="loading-spinner"><p>⏳ Loading your posts...</p></div>
+    }
+    else if (!mediaItems.Any())
+    {
+        <div class="empty-state">
+            <p>📭 You have not uploaded any posts yet.</p>
+            <button class="btn-approve"
+                    style="margin-top:16px"
+                    @onclick="OpenUploadModal">
+                ➕ Upload your first post
+            </button>
+        </div>
+    }
+    else
+    {
+        <div class="table-wrapper">
+            <table class="media-table">
+                <thead>
+                    <tr>
+                        <th>Preview</th>
+                        <th>Title</th>
+                        <th>Description</th>
+                        <th>Date</th>
+                        <th>Status</th>
+                        <th>Rejection Reason</th>
+                        <th>Actions</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var item in mediaItems)
+                    {
+                        <tr>
+                            <td>
+                                @if (item.MediaType.StartsWith("image"))
+                                {
+                                    <img src="@($"https://localhost:7014/{item.FilePath}")"
+                                         alt="@item.Title"
+                                         class="media-thumb" />
+                                }
+                                else
+                                {
+                                    <span class="video-badge">🎥 Video</span>
+                                }
+                            </td>
+                            <td><strong>@item.Title</strong></td>
+                            <td>
+                                <p class="description-text">@item.Description</p>
+                            </td>
+                            <td>@item.CreatedAt.ToString("MMM dd, yyyy")</td>
+                            <td>
+                                <span class="badge @GetBadgeClass(item.Status)">
+                                    @item.Status
+                                </span>
+                            </td>
+                            <td>
+                                @if (item.Status == "Rejected" &&
+                               !string.IsNullOrEmpty(item.RejectionReason))
+                                {
+                                    <p class="rejection-reason">
+                                        💬 @item.RejectionReason
+                                    </p>
+                                }
+                                else
+                                {
+                                    <span class="no-action">—</span>
+                                }
+                            </td>
+                            <td>
+                                @if (item.Status is "Pending" or "Rejected")
+                                {
+                                    <button class="btn-approve"
+                                            @onclick="() => OpenEditModal(item)">
+                                        ✏️ Edit
+                                    </button>
+                                }
+                                else
+                                {
+                                    <span class="no-action">—</span>
+                                }
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    }
+
+    @* Toast messages *@
+    @if (!string.IsNullOrEmpty(successMessage))
+    {
+        <div class="toast-success">✅ @successMessage</div>
+    }
+    @if (!string.IsNullOrEmpty(errorMessage))
+    {
+        <div class="toast-error">❌ @errorMessage</div>
+    }
+</div>
+
+@* ===== UPLOAD MODAL ===== *@
+@if (showUploadModal)
+{
+    <div class="modal-overlay">
+        <div class="modal-box">
+            <h4>➕ Upload New Post</h4>
+
+            <div class="form-group">
+                <label>Title <span style="color:red">*</span></label>
+                <input type="text"
+                       @bind="uploadTitle"
+                       class="form-input"
+                       placeholder="Enter title" />
+            </div>
+
+            <div class="form-group">
+                <label>Description <span style="color:red">*</span></label>
+                <textarea @bind="uploadDescription"
+                          rows="3"
+                          class="modal-textarea"
+                          placeholder="Enter description">
+                    </textarea>
+            </div>
+
+            <div class="form-group">
+                <label>File <span style="color:red">*</span></label>
+                <InputFile OnChange="OnUploadFileSelected"
+                           accept="image/*,video/mp4"
+                           class="form-input" />
+                @if (uploadFile is not null)
+                {
+                    <p style="font-size:0.8rem;color:#27ae60;margin-top:4px;">
+                        ✅ @uploadFile.Name
+                        (@Math.Round(uploadFile.Size / 1024.0 / 1024.0, 2) MB)
+                    </p>
+                }
+            </div>
+
+            @if (!string.IsNullOrEmpty(uploadModalError))
+            {
+                <p class="error-text">⚠️ @uploadModalError</p>
+            }
+
+            <div class="modal-actions">
+                <button class="btn-cancel"
+                        @onclick="CloseUploadModal"
+                        disabled="@isSaving">
+                    Cancel
+                </button>
+                <button class="btn-approve"
+                        @onclick="SubmitUpload"
+                        disabled="@isSaving">
+                    @(isSaving ? "Uploading..." : "📤 Upload")
+                </button>
+            </div>
+        </div>
+    </div>
+}
+
+@* ===== EDIT MODAL ===== *@
+@if (showEditModal && selectedItem is not null)
+{
+    <div class="modal-overlay">
+        <div class="modal-box">
+            <h4>✏️ Edit Post</h4>
+
+            @if (selectedItem.Status == "Rejected")
+            {
+                <div class="alert-error" style="margin-bottom:12px;">
+                    ⚠️ Rejected: <strong>@selectedItem.RejectionReason</strong>
+                    <br />Saving will reset status back to Pending.
+                </div>
+            }
+
+            <div class="form-group">
+                <label>Title</label>
+                <input type="text"
+                       @bind="editModel.Title"
+                       class="form-input"
+                       placeholder="Enter title" />
+            </div>
+
+            <div class="form-group">
+                <label>Description</label>
+                <textarea @bind="editModel.Description"
+                          rows="3"
+                          class="modal-textarea"
+                          placeholder="Enter description">
+                    </textarea>
+            </div>
+
+            <div class="form-group">
+                <label>Replace File (optional)</label>
+                <InputFile OnChange="OnEditFileSelected"
+                           accept="image/*,video/mp4"
+                           class="form-input" />
+                @if (editModel.File is not null)
+                {
+                    <p style="font-size:0.8rem;color:#27ae60;margin-top:4px;">
+                        ✅ @editModel.File.Name
+                    </p>
+                }
+            </div>
+
+            @if (!string.IsNullOrEmpty(editModalError))
+            {
+                <p class="error-text">⚠️ @editModalError</p>
+            }
+
+            <div class="modal-actions">
+                <button class="btn-cancel"
+                        @onclick="CloseEditModal"
+                        disabled="@isSaving">
+                    Cancel
+                </button>
+                <button class="btn-approve"
+                        @onclick="SaveEdit"
+                        disabled="@isSaving">
+                    @(isSaving ? "Saving..." : "💾 Save Changes")
+                </button>
+            </div>
+        </div>
+    </div>
+}
+
+@code {
+    // ===== STATE =====
+    private List<MediaItem> mediaItems = new();
+    private bool isLoading = true;
+    private bool isSaving;
+    private string successMessage = string.Empty;
+    private string errorMessage = string.Empty;
+
+    // ===== UPLOAD MODAL STATE =====
+    private bool showUploadModal;
+    private string uploadTitle = string.Empty;
+    private string uploadDescription = string.Empty;
+    private IBrowserFile? uploadFile;
+    private string uploadModalError = string.Empty;
+
+    // ===== EDIT MODAL STATE =====
+    private bool showEditModal;
+    private MediaItem? selectedItem;
+    private UpdatePostModel editModel = new();
+    private string editModalError = string.Empty;
+
+    // ===== LIFECYCLE =====
+    protected override async Task OnInitializedAsync()
+    {
+        if (!await AuthService.IsAuthenticatedAsync())
+        {
+            Nav.NavigateTo("/login");
+            return;
+        }
+        await LoadPostsAsync();
+    }
+
+    private async Task LoadPostsAsync()
+    {
+        isLoading = true;
+        mediaItems = await MediaService.GetMyPostsAsync();
+        isLoading = false;
+    }
+
+    // ===== UPLOAD MODAL =====
+    private void OpenUploadModal()
+    {
+        uploadTitle = string.Empty;
+        uploadDescription = string.Empty;
+        uploadFile = null;
+        uploadModalError = string.Empty;
+        showUploadModal = true;
+    }
+
+    private void CloseUploadModal()
+    {
+        showUploadModal = false;
+        uploadModalError = string.Empty;
+    }
+
+    private void OnUploadFileSelected(InputFileChangeEventArgs e)
+    {
+        uploadFile = e.File;
+    }
+
+    private async Task SubmitUpload()
+    {
+        uploadModalError = string.Empty;
+
+        if (string.IsNullOrWhiteSpace(uploadTitle))
+        { uploadModalError = "Title is required."; return; }
+
+        if (string.IsNullOrWhiteSpace(uploadDescription))
+        { uploadModalError = "Description is required."; return; }
+
+        if (uploadFile is null)
+        { uploadModalError = "Please select a file."; return; }
+
+        // 50MB limit check in browser before sending
+        if (uploadFile.Size > 52_428_800)
+        { uploadModalError = "File must be under 50MB."; return; }
+
+        isSaving = true;
+
+        var model = new UploadPostModel
+            {
+                Title = uploadTitle,
+                Description = uploadDescription,
+                File = uploadFile
+            };
+
+        var success = await MediaService.UploadPostAsync(model);
+
+        if (success)
+        {
+            showUploadModal = false;
+            successMessage = "Post uploaded! Waiting for admin approval.";
+            await LoadPostsAsync();
+            await ClearMessagesAfterDelay();
+        }
+        else
+        {
+            uploadModalError = "Upload failed. Please try again.";
+        }
+
+        isSaving = false;
+    }
+
+    // ===== EDIT MODAL =====
+    private void OpenEditModal(MediaItem item)
+    {
+        selectedItem = item;
+        editModel = new UpdatePostModel
+            {
+                Title = item.Title,
+                Description = item.Description
+            };
+        editModalError = string.Empty;
+        showEditModal = true;
+    }
+
+    private void CloseEditModal()
+    {
+        showEditModal = false;
+        selectedItem = null;
+        editModel = new();
+        editModalError = string.Empty;
+    }
+
+    private void OnEditFileSelected(InputFileChangeEventArgs e)
+    {
+        editModel.File = e.File;
+    }
+
+    private async Task SaveEdit()
+    {
+        if (string.IsNullOrWhiteSpace(editModel.Title))
+        { editModalError = "Title is required."; return; }
+
+        if (string.IsNullOrWhiteSpace(editModel.Description))
+        { editModalError = "Description is required."; return; }
+
+        isSaving = true;
+        editModalError = string.Empty;
+
+        var success = await MediaService
+            .UpdatePostAsync(selectedItem!.Id, editModel);
+
+        if (success)
+        {
+            showEditModal = false;
+            successMessage = "Post updated! Status reset to Pending.";
+            await LoadPostsAsync();
+            await ClearMessagesAfterDelay();
+        }
+        else
+        {
+            editModalError = "Update failed. Please try again.";
+        }
+
+        isSaving = false;
+    }
+
+    // ===== HELPERS =====
+    private string GetBadgeClass(string status) => status switch
+    {
+        "Pending" => "badge-warning",
+        "Approved" => "badge-success",
+        "Rejected" => "badge-danger",
+        _ => "badge-secondary"
+    };
+
+    private async Task ClearMessagesAfterDelay()
+    {
+        await Task.Delay(3000);
+        successMessage = string.Empty;
+        errorMessage = string.Empty;
+        StateHasChanged();
+    }
+}

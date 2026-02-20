@@ -1,0 +1,58 @@
+﻿@page "/user-dashboard"
+@inject IAuthService AuthService
+@inject NavigationManager Nav
+@inject Blazored.LocalStorage.ILocalStorageService LocalStorage
+
+<div class="dashboard">
+    <h2>👋 Welcome, @userName!</h2>
+    <p style="color:#888; margin-bottom:24px;">
+        Here's what you can do:
+    </p>
+    <div class="page-top-bar">
+        <h2>📊 Dashboard</h2>
+        <LogoutButton />        
+    </div>
+    <div class="stats-grid">
+        <div class="stat-card total" style="cursor:pointer"
+             @onclick='() => Nav.NavigateTo("/my-posts")'>
+            <h3>📁</h3>
+            <p>My Posts</p>
+        </div>
+        <div class="stat-card approved" style="cursor:pointer"
+             @onclick='() => Nav.NavigateTo("/all-posts")'>
+            <h3>🌐</h3>
+            <p>All Posts</p>
+        </div>
+    </div>
+
+    <div class="quick-action">
+        <p>Share something with the community!</p>
+        <button class="btn-review"
+                @onclick='() => Nav.NavigateTo("/my-posts")'>
+            ➕ Upload New Post
+        </button>
+    </div>
+</div>
+
+@code {
+    private string userName = string.Empty;
+
+    protected override async Task OnInitializedAsync()
+    {
+        if (!await AuthService.IsAuthenticatedAsync())
+        {
+            Nav.NavigateTo("/login");
+            return;
+        }
+
+        // ✅ if admin tries to access user dashboard redirect them
+        if (await AuthService.IsAdminAsync())
+        {
+            Nav.NavigateTo("/dashboard");
+            return;
+        }
+
+        userName = await LocalStorage
+            .GetItemAsync<string>("adminName") ?? "User";
+    }
+}

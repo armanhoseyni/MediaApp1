@@ -51,7 +51,7 @@ builder.Services.AddCors(options =>
     options.AddPolicy("BlazorPolicy", policy =>
         policy
             .WithOrigins(
-                "https://localhost:7200",   // Blazor dev URL
+                "https://localhost:7280",   // Blazor dev URL
                 "http://localhost:5200")
             .AllowAnyHeader()
             .AllowAnyMethod()));
@@ -111,7 +111,11 @@ app.UseMiddleware<RequestLoggingMiddleware>();
 // 3. Serilog HTTP request logging
 app.UseSerilogRequestLogging();
 
-// 4. swagger — only in development
+// 4. CORS — before auth
+app.UseCors("BlazorPolicy");
+
+
+// 5. swagger — only in development
 if (app.Environment.IsDevelopment())
 {
     app.UseSwagger();
@@ -122,14 +126,12 @@ if (app.Environment.IsDevelopment())
     });
 }
 
-// 5. HTTPS redirect
+//6. HTTPS redirect
 app.UseHttpsRedirection();
 
-// 6. serve static files (uploaded images/videos)
+// 7. serve static files (uploaded images/videos)
 app.UseStaticFiles();
 
-// 7. CORS — before auth
-app.UseCors("BlazorPolicy");
 
 // 8. rate limiting
 app.UseRateLimiter();

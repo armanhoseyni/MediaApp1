@@ -1,0 +1,44 @@
+﻿@using MediaApp.BlazorAdmin.Services
+<nav class="sidebar">
+    <div class="sidebar-header">
+        <h2>🎬 MediaApp</h2>
+        <p class="admin-label">Admin Panel</p>
+    </div>
+
+    <ul class="nav-links">
+        <li>
+            <NavLink href="/dashboard" Match="NavLinkMatch.All">
+                📊 Dashboard
+            </NavLink>
+        </li>
+        <li>
+            <NavLink href="/media-review">
+                🖼️ Media Review
+            </NavLink>
+        </li>
+    </ul>
+
+    <div class="sidebar-footer">
+        <span>@AdminName</span>
+        <button @onclick="Logout" class="btn-logout">Logout</button>
+    </div>
+</nav>
+
+@code {
+    [Inject] private IAuthService AuthService { get; set; } = null!;
+    [Inject] private NavigationManager Nav { get; set; } = null!;
+    [Inject] private Blazored.LocalStorage.ILocalStorageService LocalStorage { get; set; } = null!;
+
+    private string AdminName { get; set; } = string.Empty;
+
+    protected override async Task OnInitializedAsync()
+    {
+        AdminName = await LocalStorage.GetItemAsync<string>("adminName") ?? "Admin";
+    }
+
+    private async Task Logout()
+    {
+        await AuthService.LogoutAsync();
+        Nav.NavigateTo("/login", forceLoad: true);
+    }
+}

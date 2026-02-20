@@ -1,0 +1,73 @@
+﻿@page "/dashboard"
+@using MediaApp.BlazorAdmin.Services
+@using MediaApp.BlazorAdmin.Services.Admin
+@inject IMediaAdminService MediaService
+@inject IAuthService AuthService
+@inject NavigationManager Nav
+
+<div class="dashboard">
+    <h2>📊 Dashboard</h2>
+    <div class="page-top-bar">
+        <h2>📊 Dashboard</h2>
+        <LogoutButton />       
+    </div>
+    @if (isLoading)
+    {
+        <p>Loading stats...</p>
+    }
+    else
+    {
+        <div class="stats-grid">
+            <div class="stat-card pending">
+                <h3>@pendingCount</h3>
+                <p>Pending Review</p>
+            </div>
+            <div class="stat-card approved">
+                <h3>@approvedCount</h3>
+                <p>Approved</p>
+            </div>
+            <div class="stat-card rejected">
+                <h3>@rejectedCount</h3>
+                <p>Rejected</p>
+            </div>
+            <div class="stat-card total">
+                <h3>@totalCount</h3>
+                <p>Total Media</p>
+            </div>
+        </div>
+
+        <div class="quick-action">
+            <p>@pendingCount media items are waiting for your review.</p>
+            <a href="/media-review" class="btn-review">
+                Go to Media Review →
+            </a>
+        </div>
+    }
+</div>
+
+@code {
+    private bool isLoading = true;
+    private int pendingCount;
+    private int approvedCount;
+    private int rejectedCount;
+    private int totalCount;
+
+    protected override async Task OnInitializedAsync()
+    {
+        // guard: redirect to login if not authenticated
+        if (!await AuthService.IsAuthenticatedAsync())
+        {
+            Nav.NavigateTo("/login");
+            return;
+        }
+
+        var allMedias = await MediaService.GetAllAsync();
+
+        pendingCount = allMedias.Count(m => m.Status == "Pending");
+        approvedCount = allMedias.Count(m => m.Status == "Approved");
+        rejectedCount = allMedias.Count(m => m.Status == "Rejected");
+        totalCount = allMedias.Count;
+
+        isLoading = false;
+    }
+}
